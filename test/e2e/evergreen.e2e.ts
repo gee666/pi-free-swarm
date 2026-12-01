@@ -83,7 +83,6 @@ it(
         defaultAgents: 4,
         staggerSeconds: 0,
         idleReminderDelay: 60_000,
-        budgetTimeSeconds: 600,
       }),
     );
     writeFileSync(
