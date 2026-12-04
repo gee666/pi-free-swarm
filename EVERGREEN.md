@@ -18,11 +18,11 @@ Search uses BM25, optional embeddings and JEV or helper reranking. JEV takes pre
 
 ## Pi integration (public APIs)
 
-The extension registers tools, commands, flags and lifecycle hooks through public Pi APIs. Workers reuse the running executable or CLI entrypoint and run in RPC mode with explicit sessions and appended system-prompt files. The runner consumes JSONL events and sends prompts and steering. Tools use JSON-Schema-compatible TypeBox schemas, validated by Pi's pi-schema validator, and exported TUI components; the board reads session JSONL.
+The extension registers tools, commands, flags and lifecycle hooks through public Pi APIs. Workers reuse the running executable or CLI entrypoint and run in RPC mode with explicit sessions and appended system-prompt files. The runner consumes JSONL events and sends every prompt with `streamingBehavior: "steer"`; Pi 1.8.0 also queues competing prompts that arrive in the same tick while idle. Tools use JSON-Schema-compatible TypeBox schemas, validated by Pi's pi-schema validator, and exported TUI components; the board reads session JSONL.
 
 TUI render output is read-only in Pi 1.6.0; copy embedded or superclass output before mutation. Swarm renderers do not mutate child output. RPC session-start events are delivered once; startup hooks must not rely on duplicate delivery. Model profiles validate thinking levels against Pi's catalog, including GPT-6.2 Astra/Sol's lack of off/minimal support; defaults remain Pi-owned.
 
-Review subagents reuse the caller's model and thinking level and run with `--mode json --print --no-extensions --no-mcp --session <path>`. Their environment contains no `PI_SWARM_*` variables. Each task has `.pi/swarm/sessions/<swarmId>/reviews/task-<id>/session.jsonl`; `resume: true` reuses it after a changes verdict. Different tasks never share review sessions. Native usage events use the existing accounting path under the owner, so review tokens and cost count toward budgets and stats. At run startup, tasks left in `review` without a live reviewer return to `in_progress`.
+Review subagents reuse the caller's model and thinking level and run with `--mode json --print --no-extensions --no-mcp --session <path>`. Their environment contains no `PI_SWARM_*` variables. Each task has `.pi/swarm/sessions/<swarmId>/reviews/task-<id>/session.jsonl`; `resume: true` reuses it after a changes verdict. Different tasks never share review sessions. Native usage events count review tokens and cost under the owner in swarm budgets and stats. Reviews have their own Pi sessions, so the swarm does not re-record their usage with `pi.appendUsage()`. At run startup, tasks left in `review` without a live reviewer return to `in_progress`.
 
 ## Internal Pi APIs
 
@@ -34,7 +34,7 @@ Coverage votes and reviews depend on model judgment and can miss defects. Worker
 
 The build pins Rolldown 1.2.15: 1.2.18's native Linux binding crashes with SIGILL on the test host before Vite loads its config. TypeBox 1.4.7 shipped without declarations, and lucide-react 1.84.0 shipped without its ESM entry point and declarations. Both packages are pinned to the last working releases.
 
-Pi 1.5.2's missing-cwd Continue/Fork choices apply to interactive sessions, not RPC workers. Continue leaves the recorded cwd unchanged; Fork creates a new Pi session ID, not a copy of the swarm database or worker sessions. Swarm recovery reuses explicit worker session files in the same project; moving a project whose recorded cwd no longer exists is not repaired automatically. The board reads those files directly and does not depend on Pi's `/import` copies or session-ID discovery.
+Pi 1.5.2's missing-cwd Continue/Fork choices apply to interactive sessions, not RPC workers. Continue leaves the recorded cwd unchanged; Fork creates a new Pi session ID, not a copy of the swarm database or worker sessions. Swarm recovery reuses explicit worker session files in the same project; moving a project whose recorded cwd no longer exists is not repaired automatically. The board reads those files directly and does not depend on Pi's `/import` copies or session-ID discovery. Recovery does not rely on where Pi creates a new, forked or cloned session after opening a file.
 
 RPC ordering and process cleanup affect recovery. Budget reports can lag or be incomplete and exclude Main. The unauthenticated localhost board is not a sandbox. Windows process cleanup is unsupported.
 
