@@ -4,6 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SessionFeed } from "./SessionFeed";
 import { FakeIntersectionObserver, fakeStream, mockSessionServer, sessionAppended } from "./testSession";
 
+// Paging and scroll anchoring only need one DOM block per entry; FeedItem has its own rendering tests.
+vi.mock(import("./FeedItem"), () => ({
+  FeedItem: ({ item }) => <article>{item.kind === "assistant_text" ? item.text : null}</article>,
+}));
+
 const BLOCK_HEIGHT = 100;
 
 const entries = () => screen.getAllByText(/^Entry \d+$/).map((element) => element.textContent);
@@ -98,21 +103,21 @@ describe("SessionFeed", () => {
     const server = mockSessionServer(120, { overlap: true });
     const stream = fakeStream();
     const view = render(<SessionFeed swarmId="3" agent="John" stream={stream} />);
-    await screen.findByText("Entry 119");
+    await waitFor(() => expect(FakeIntersectionObserver.instances).toHaveLength(1));
     expect(entries()).toHaveLength(50);
     expect(entries()[0]).toBe("Entry 119");
 
     const release = server.hold();
     act(() => FakeIntersectionObserver.intersect());
     expect(screen.getByLabelText("Loading")).toBeInTheDocument();
-    release();
-    await screen.findByText("Entry 20");
+    await act(async () => release());
+    expect(screen.getByText("Entry 20")).toBeInTheDocument();
     expect(screen.queryByLabelText("Loading")).toBeNull();
     expect(entries()).toHaveLength(100);
     expect(new Set(entries()).size).toBe(100);
 
-    act(() => FakeIntersectionObserver.intersect());
-    await screen.findByText("Entry 0");
+    await act(async () => FakeIntersectionObserver.intersect());
+    expect(screen.getByText("Entry 0")).toBeInTheDocument();
     expect(entries()).toHaveLength(120);
     expect(entries()).toEqual(Array.from({ length: 120 }, (_, index) => `Entry ${119 - index}`));
     expect(server.requests.map((query) => query.get("before"))).toEqual([null, "70", "20"]);
@@ -120,8 +125,8 @@ describe("SessionFeed", () => {
     act(() => FakeIntersectionObserver.intersect());
     expect(server.requests).toHaveLength(3);
     server.append(2);
-    act(() => stream.emit(sessionAppended("John")));
-    await screen.findByText("Entry 121");
+    await act(async () => stream.emit(sessionAppended("John")));
+    expect(screen.getByText("Entry 121")).toBeInTheDocument();
     expect(entries()).toHaveLength(122);
     view.rerender(<SessionFeed swarmId="3" agent="John" stream={{ ...stream, openCount: 2 }} />);
     await waitFor(() => expect(server.requests.at(-1)?.get("after")).toBe("121"));
@@ -132,12 +137,11 @@ describe("SessionFeed", () => {
   it("loads older entries at the bottom without moving the view", async () => {
     mockSessionServer(120);
     render(<SessionFeed swarmId="3" agent="John" stream={fakeStream()} />);
-    await screen.findByText("Entry 119");
     await waitFor(() => expect(FakeIntersectionObserver.instances).toHaveLength(1));
     const feed = scrollableFeed();
     feed.scrollTo(500);
-    act(() => FakeIntersectionObserver.intersect());
-    await screen.findByText("Entry 20");
+    await act(async () => FakeIntersectionObserver.intersect());
+    expect(screen.getByText("Entry 20")).toBeInTheDocument();
     expect(feed.top).toBe(500);
     expect(entries()[0]).toBe("Entry 119");
     expect(entries().at(-1)).toBe("Entry 20");
@@ -147,7 +151,7 @@ describe("SessionFeed", () => {
     const server = mockSessionServer(120);
     const stream = fakeStream();
     render(<SessionFeed swarmId="3" agent="John" stream={stream} />);
-    await screen.findByText("Entry 119");
+    await waitFor(() => expect(FakeIntersectionObserver.instances).toHaveLength(1));
     const feed = scrollableFeed();
     feed.scrollTo(500);
     const release = server.hold();
@@ -156,9 +160,9 @@ describe("SessionFeed", () => {
       stream.emit(sessionAppended("John"));
       FakeIntersectionObserver.intersect();
     });
-    release();
-    await screen.findByText("Entry 122");
-    await screen.findByText("Entry 20");
+    await act(async () => release());
+    expect(screen.getByText("Entry 122")).toBeInTheDocument();
+    expect(screen.getByText("Entry 20")).toBeInTheDocument();
     expect(feed.top).toBe(500 + 3 * BLOCK_HEIGHT);
     expect(entries()[0]).toBe("Entry 122");
     expect(entries().at(-1)).toBe("Entry 20");
