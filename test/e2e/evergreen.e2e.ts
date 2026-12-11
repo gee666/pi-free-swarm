@@ -97,7 +97,7 @@ it(
       const first = await runPi(
         cwd,
         [
-          "Use the swarm tool now with swarm_name evergreen, agent_amount 4, and task_prompt 'Read requirements.txt and implement it. Search before creating tasks and avoid duplicate work. Keep the seeded Planning criterion. Reuse the existing Main artifact criterion: link one implementation/evidence task to it rather than creating duplicate artifact criteria. Complete all tasks through swarm_review and resolve changes verdicts. Owners and at least one independent worker must vote covered on every current criterion. Reviews and votes are process instructions, not additional artifact criteria. Do not snooze with unfinished tasks. Keep worker sessions for the follow-up; do not retire.'",
+          "Use the swarm tool now with swarm_name evergreen, agent_amount 4, and task_prompt 'Read requirements.txt and implement it. Keep the seeded Planning and Main criteria. The worker who claims Draft acceptance criteria creates the single implementation/evidence task under Main; other workers must not create a parallel artifact task. Complete all tasks through swarm_review and resolve changes verdicts. Owners and at least one worker who owns no linked task must vote covered on each criterion. Reviews and votes are process instructions, not additional artifact criteria. Do not snooze while work or votes are pending. Keep worker sessions for the follow-up; do not retire.'",
           "Set acceptance_criteria to ['result.txt matches requirements.txt or explicit resume feedback; worker wall evidence references result.txt.'].",
           "Do not implement the task yourself. After the swarm returns, use read to inspect result.txt and summarize the actual result.",
         ].join(" "),
@@ -135,7 +135,7 @@ it(
       const resumed = await runPi(
         cwd,
         [
-          `Call resume_swarm for swarm_id ${swarmId} with message: 'Replace the original expected content with exactly evergreen-two followed by a newline in result.txt. Worker wall evidence must reference the updated file.'`,
+          `Call resume_swarm for swarm_id ${swarmId} with message: 'Replace result.txt with exactly evergreen-two followed by a newline and post worker wall evidence referencing the updated file. Keep the existing criteria and accepted tasks unchanged, including their links. The owner of the new Planning task creates one update task under Main. Before claiming work, leave at least one worker who owns no linked task for each criterion, counting the earlier accepted tasks. Review the new tasks and collect current covered votes from the linked owners and an independent worker before snoozing.'`,
           "Do not change the file yourself. After the tool returns, use read to inspect result.txt and summarize.",
         ].join(" "),
         path.join(cwd, "main-resumed.jsonl"),

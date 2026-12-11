@@ -50,10 +50,10 @@ describe("delivery during a run", () => {
 
     // The second agent is still waiting for its stagger slot: its message waits for the kickoff.
     const early = systemNotice(db, { swarmId: swarmId, to: second, text: "for your kickoff", now: Date.now() }).id;
-    await waitFor(() => agentStatus(db, swarmId, first) === "idle", "first agent idle");
     assert.equal(agentStatus(db, swarmId, second), "pending");
     assert.equal(recipientStatus(db, early, second), "pending");
 
+    await waitFor(() => agentStatus(db, swarmId, first) === "idle", "first agent idle");
     const [firstSpawn] = spawnsOf(run.fake);
     if (existsSync(`/proc/${firstSpawn.pid}/environ`)) {
       const environ = readEnviron(firstSpawn.pid);
