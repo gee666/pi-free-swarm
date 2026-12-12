@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseArgs } from "@earendil-works/pi-coding-agent";
-import { getSupportedThinkingLevels, type Model } from "@earendil-works/pi-ai";
+import { createModels, getSupportedThinkingLevels, type Model } from "@earendil-works/pi-ai";
+import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
+import { openaiCodexProvider } from "@earendil-works/pi-ai/providers/openai-codex";
 import { createMainRuntime } from "../../src/main-runtime.js";
+import { resolveModelAssignments } from "../../src/model-allocation.js";
 import { loadSettings } from "../../src/settings.js";
 import { createTempDb } from "../helpers/temp-db.js";
 import { buildAgentArgs } from "../../src/agents/launch.js";
@@ -24,6 +27,20 @@ test("captures authenticated catalog capability and conservative pricing metadat
       maxTokens: 100,
     };
     const zeroPriced = { ...model, id: "unpriced", cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } };
+    const catalog = createModels();
+    catalog.setProvider(openaiProvider());
+    catalog.setProvider(openaiCodexProvider());
+    const openai = catalog.getModel("openai", "gpt-6.3-astra");
+    const codex = catalog.getModel("openai-codex", "gpt-6.3-astra");
+    assert.ok(openai && codex);
+    // Same map Pi constructs for a template that reports only low, medium and xhigh.
+    const local: Model<"openai-completions"> = {
+      ...model,
+      api: "openai-completions",
+      provider: "llama.cpp",
+      id: "template-model",
+      thinkingLevelMap: { off: null, minimal: null, low: "low", medium: "medium", high: null, xhigh: "xhigh" },
+    };
     const runtime = createMainRuntime({
       cwd: temp.cwd,
       extensionPath: "/extension.ts",
@@ -39,9 +56,11 @@ test("captures authenticated catalog capability and conservative pricing metadat
       model,
       thinkingLevel: "high",
       isProjectTrusted: () => true,
-      modelRegistry: { getAvailable: () => [model, zeroPriced] },
+      modelRegistry: { getAvailable: () => [model, zeroPriced, openai, codex, local] },
     });
-    assert.deepEqual(env.availableModels, [
+    const available = env.availableModels;
+    assert.ok(available);
+    assert.deepEqual(available.slice(0, 2), [
       { provider: model.provider, id: model.id, thinkingLevels: getSupportedThinkingLevels(model), pricingKnown: true },
       {
         provider: model.provider,
@@ -51,7 +70,31 @@ test("captures authenticated catalog capability and conservative pricing metadat
       },
     ]);
     assert.deepEqual(env.launch.model, { provider: model.provider, modelId: model.id, thinkingLevel: "high" });
-    assert.equal(JSON.stringify(env.availableModels).includes("apiKey"), false);
+    assert.equal(JSON.stringify(available).includes("apiKey"), false);
+    const profiles = [
+      { provider: openai.provider, model: openai.id, thinkingLevel: "low" },
+      { provider: codex.provider, model: codex.id, thinkingLevel: "minimal" },
+      { provider: local.provider, model: local.id, thinkingLevel: "xhigh" },
+    ];
+    assert.deepEqual(resolveModelAssignments(3, profiles, env.launch.model, available), [
+      { provider: "openai", modelId: openai.id, thinkingLevel: "low" },
+      { provider: "openai-codex", modelId: codex.id, thinkingLevel: "minimal" },
+      { provider: "llama.cpp", modelId: local.id, thinkingLevel: "xhigh" },
+    ]);
+    assert.equal(codex.thinkingLevelMap?.minimal, "low");
+    for (const [unsupportedModel, thinkingLevel] of [
+      [openai, "off"],
+      [openai, "minimal"],
+      [codex, "off"],
+      [local, "high"],
+    ] as const) {
+      // Explicit profiles are validated even if this last profile gets no worker.
+      const unsupported = { provider: unsupportedModel.provider, model: unsupportedModel.id, thinkingLevel };
+      assert.throws(
+        () => resolveModelAssignments(1, [...profiles, unsupported], env.launch.model, available),
+        /models\[3\]\.thinkingLevel: .* is unsupported/,
+      );
+    }
   } finally {
     temp.cleanup();
   }
